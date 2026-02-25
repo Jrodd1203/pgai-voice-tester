@@ -1,3 +1,9 @@
+# Secrets — never commit these
+.env
+
+# Call transcripts — commit manually if desired
+transcripts/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
