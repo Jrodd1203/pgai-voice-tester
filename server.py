@@ -18,6 +18,7 @@ How Ngrok fits in:
     Set NGROK_URL in .env before making calls.
 """
 
+import json
 import os
 
 import uvicorn
@@ -55,7 +56,9 @@ async def twiml(request: Request):
     twiml_response = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Connect>
-        <Stream url="wss://{ws_host}/stream?callSid={call_sid}&amp;scenario={scenario_index}" />
+        <Stream url="wss://{ws_host}/stream">
+            <Parameter name="scenario" value="{scenario_index}" />
+        </Stream>
     </Connect>
 </Response>"""
 
@@ -74,10 +77,24 @@ async def stream_websocket(websocket: WebSocket):
     """
     await websocket.accept()
 
-    call_sid = websocket.query_params.get("callSid", "unknown")
-    scenario_index = int(websocket.query_params.get("scenario", 0))
+    # Wait for the 'start' event, which carries our custom parameters and callSid.
+    # This is the correct Twilio way to pass data — query params are not reliable
+    # for Media Stream WebSockets.
+    scenario_index = 0
+    call_sid = "unknown"
 
-    # Clamp to valid range in case of stale URL
+    while True:
+        raw = await websocket.receive_text()
+        data = json.loads(raw)
+        if data.get("event") == "start":
+            start = data["start"]
+            call_sid = start.get("callSid", "unknown")
+            custom = start.get("customParameters", {})
+            scenario_index = int(custom.get("scenario", 0))
+            break
+        if data.get("event") == "stop":
+            return  # Call ended before start event
+
     scenario_index = max(0, min(scenario_index, len(SCENARIOS) - 1))
     scenario: Scenario = SCENARIOS[scenario_index]
 
@@ -88,6 +105,9 @@ async def stream_websocket(websocket: WebSocket):
 
     logger = TranscriptLogger(call_sid, scenario.name)
     handler = CallHandler(scenario, logger)
+
+    # Re-process the start event so CallHandler captures the streamSid
+    await handler.handle_message(raw, websocket)
 
     try:
         while True:

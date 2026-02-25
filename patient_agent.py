@@ -9,10 +9,16 @@ It also signals when the call should end via the [END_CALL] marker.
 
 import os
 from openai import OpenAI
+from elevenlabs.client import ElevenLabs
 from typing import List, Dict
 
 
 client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+elevenlabs_client = ElevenLabs(api_key=os.environ["ELEVENLABS_API_KEY"])
+
+# ElevenLabs voice ID — "Rachel" (natural, calm female voice)
+# Browse voices at: https://elevenlabs.io/voice-library
+ELEVENLABS_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
 
 
 def get_patient_response(
@@ -29,6 +35,7 @@ def get_patient_response(
     system_prompt = scenario_system_prompt + (
         "\n\nIMPORTANT FORMATTING RULES:\n"
         "- Respond naturally and conversationally, as a real person would on a phone call.\n"
+        "- You have a specific name and identity — if the agent calls you by a different name, firmly but politely correct them with your actual name.\n"
         "- Keep responses concise — phone conversations are short. 1-3 sentences max per turn.\n"
         "- Do NOT use any markdown, lists, or special formatting.\n"
         "- When the conversation is naturally over (you got what you called for, "
@@ -41,7 +48,7 @@ def get_patient_response(
     messages.append({"role": "user", "content": agent_said})
 
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-4o-mini",
         messages=messages,
         temperature=0.7,
         max_tokens=200,
@@ -54,19 +61,19 @@ def get_patient_response(
     return clean_text, should_end
 
 
-def synthesize_speech(text: str) -> bytes:
+def synthesize_speech_stream(text: str):
     """
-    Convert text to raw PCM audio using OpenAI TTS.
-    Returns raw 24 kHz, 16-bit, mono PCM bytes.
-    (audio_utils.tts_pcm_to_mulaw converts this to what Twilio needs.)
+    Generator that yields raw PCM chunks (24 kHz, 16-bit, mono) from ElevenLabs
+    as they are produced, enabling low-latency streaming to Twilio.
     """
-    response = client.audio.speech.create(
-        model="tts-1",
-        voice="nova",       # clear, natural-sounding female voice
-        input=text,
-        response_format="pcm",   # raw PCM — no container to parse
-    )
-    return response.content
+    for chunk in elevenlabs_client.text_to_speech.convert(
+        text=text,
+        voice_id=ELEVENLABS_VOICE_ID,
+        model_id="eleven_turbo_v2_5",
+        output_format="pcm_24000",
+    ):
+        if chunk:
+            yield chunk
 
 
 def transcribe_audio(wav_bytes: bytes) -> str:

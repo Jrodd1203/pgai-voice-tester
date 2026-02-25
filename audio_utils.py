@@ -90,3 +90,39 @@ def tts_pcm_to_mulaw(pcm_bytes: bytes, source_rate: int = 24000) -> bytes:
     """
     pcm_8k = pcm16_resample(pcm_bytes, source_rate, 8000)
     return audioop.lin2ulaw(pcm_8k, 2)
+
+
+def stream_pcm_chunks_to_mulaw(pcm_chunks, source_rate: int = 24000):
+    """
+    Generator that converts a stream of raw PCM chunks (e.g. from ElevenLabs)
+    into mu-law 8 kHz chunks suitable for Twilio, one at a time.
+
+    Maintains audioop resampler state across chunks so pitch/speed is correct.
+    Yields mulaw bytes as soon as each PCM chunk is received.
+    """
+    resample_state = None
+    leftover = b""
+
+    for pcm_chunk in pcm_chunks:
+        if not pcm_chunk:
+            continue
+
+        data = leftover + pcm_chunk
+
+        # audioop requires an even number of bytes (16-bit samples)
+        if len(data) % 2 != 0:
+            leftover = data[-1:]
+            data = data[:-1]
+        else:
+            leftover = b""
+
+        resampled, resample_state = audioop.ratecv(
+            data, 2, 1, source_rate, 8000, resample_state
+        )
+        yield audioop.lin2ulaw(resampled, 2)
+
+    # Flush any leftover byte
+    if leftover:
+        padded = leftover + b"\x00"
+        resampled, _ = audioop.ratecv(padded, 2, 1, source_rate, 8000, resample_state)
+        yield audioop.lin2ulaw(resampled, 2)

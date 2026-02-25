@@ -3,6 +3,8 @@ uvicorn>=0.29.0
 twilio>=9.0.0
 openai>=1.30.0
 websockets>=12.0
+elevenlabs>=1.0.0
+python-multipart>=0.0.9
 
 # audioop was removed in Python 3.13 — this is the drop-in replacement
 # It is a no-op on Python <= 3.12 because audioop is built-in there

@@ -49,6 +49,7 @@ def make_call(scenario_index: int, twilio_client: Client) -> str:
         method="POST",
         # Limit call length to 5 minutes as a safety guard
         time_limit=300,
+        record=True,
     )
 
     print(f"  Call SID    : {call.sid}")

@@ -30,7 +30,7 @@ import base64
 import json
 
 from audio_utils import mulaw_rms, mulaw_chunks_to_whisper_wav, tts_pcm_to_mulaw
-from patient_agent import get_patient_response, synthesize_speech, transcribe_audio
+from patient_agent import get_patient_response, synthesize_speech_stream, transcribe_audio
 from scenarios import Scenario
 from transcript import TranscriptLogger
 
@@ -40,7 +40,7 @@ from transcript import TranscriptLogger
 # At SILENCE_THRESHOLD RMS, we consider that chunk "silent."
 # After SILENCE_FRAMES consecutive silent chunks we trigger processing.
 SILENCE_THRESHOLD = 300        # RMS units — tune up if noisy line
-SILENCE_FRAMES = 70            # 70 × 20 ms = 1.4 s of silence to trigger
+SILENCE_FRAMES = 120           # 120 × 20 ms = 2.4 s of silence to trigger
 MIN_SPEECH_FRAMES = 10         # ignore very short noise bursts (< 200 ms)
 
 
@@ -153,10 +153,14 @@ class CallHandler:
         # 3. Synthesize speech and send back over the WebSocket
         self._bot_is_speaking = True
         try:
-            pcm_bytes = await asyncio.to_thread(synthesize_speech, patient_text)
+            pcm_bytes = await asyncio.to_thread(
+                lambda: b"".join(synthesize_speech_stream(patient_text))
+            )
             mulaw_audio = tts_pcm_to_mulaw(pcm_bytes, source_rate=24000)
             await self._stream_audio_to_twilio(websocket, mulaw_audio)
         finally:
+            # Brief cooldown so Twilio audio bleed doesn't immediately re-trigger
+            await asyncio.sleep(0.4)
             self._bot_is_speaking = False
 
         # 4. End the call if the patient said goodbye
@@ -171,16 +175,13 @@ class CallHandler:
         Send mu-law audio back to Twilio in 20 ms chunks.
         Twilio will play this audio on the phone call in real time.
         """
-        # 160 bytes = 20 ms at 8 kHz mu-law
-        chunk_size = 160
+        chunk_size = 160  # 160 bytes = 20 ms at 8 kHz mu-law
         for i in range(0, len(mulaw_bytes), chunk_size):
             chunk = mulaw_bytes[i : i + chunk_size]
             payload = base64.b64encode(chunk).decode("utf-8")
-            message = {
+            await websocket.send_text(json.dumps({
                 "event": "media",
                 "streamSid": self._stream_sid,
                 "media": {"payload": payload},
-            }
-            await websocket.send_text(json.dumps(message))
-            # Pace the chunks at 20 ms so Twilio's buffer doesn't overflow
+            }))
             await asyncio.sleep(0.02)
