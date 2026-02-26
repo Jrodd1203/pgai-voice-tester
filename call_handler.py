@@ -7,7 +7,7 @@ handler in server.py.  It manages:
   1. Voice Activity Detection (VAD)
      Collects incoming mu-law audio chunks from Twilio.
      When RMS drops below SILENCE_THRESHOLD for SILENCE_FRAMES consecutive
-     20 ms frames (≈ 1.4 seconds), we consider the agent's turn over.
+     20 ms frames (≈ 1.0 seconds), we consider the agent's turn over.
 
   2. Speech-to-Text
      Calls Whisper on the buffered audio to get a transcript of what
@@ -40,7 +40,7 @@ from transcript import TranscriptLogger
 # At SILENCE_THRESHOLD RMS, we consider that chunk "silent."
 # After SILENCE_FRAMES consecutive silent chunks we trigger processing.
 SILENCE_THRESHOLD = 300        # RMS units — tune up if noisy line
-SILENCE_FRAMES = 120           # 120 × 20 ms = 2.4 s of silence to trigger
+SILENCE_FRAMES = 50            # 50 × 20 ms = 1.0 s of silence to trigger
 MIN_SPEECH_FRAMES = 10         # ignore very short noise bursts (< 200 ms)
 
 
@@ -58,7 +58,7 @@ class CallHandler:
         self._history: list[dict] = []         # GPT message history
         self._stream_sid: str = ""
         self._call_active: bool = True
-        self._bot_is_speaking: bool = False    # don't process audio while we speak
+        self._bot_is_speaking: bool = False    
 
     # ── Public entry point ────────────────────────────────────────────────────
 
@@ -132,6 +132,7 @@ class CallHandler:
         agent_text = await asyncio.to_thread(transcribe_audio, wav_bytes)
 
         if not agent_text:
+            print("  [WARN] Whisper returned empty transcription — skipping turn.")
             return   # Whisper returned nothing (background noise, hold music, etc.)
 
         self.logger.add_turn("agent", agent_text)
@@ -158,12 +159,14 @@ class CallHandler:
             )
             mulaw_audio = tts_pcm_to_mulaw(pcm_bytes, source_rate=24000)
             await self._stream_audio_to_twilio(websocket, mulaw_audio)
+        except Exception as exc:
+            print(f"  [ERROR] TTS/audio pipeline failed: {exc}")
         finally:
             # Brief cooldown so Twilio audio bleed doesn't immediately re-trigger
             await asyncio.sleep(0.4)
             self._bot_is_speaking = False
 
-        # 4. End the call if the patient said goodbye
+        # 4. End the call if the patient said goodbye (honored even if TTS failed)
         if should_end:
             print("  Patient scenario complete — ending call.")
             self._call_active = False

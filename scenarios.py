@@ -174,6 +174,7 @@ Your details:
 - Date of birth: April 12, 1983
 - Current patient at this practice
 - New insurance: Aetna HMO (just switched from United Healthcare last month)
+- Phone: you have no phone number listed in your details — if asked for any phone number (primary or alternate), say exactly "I only have the one number on file" and do not state any specific digits
 
 Questions:
 1. Do you accept Aetna HMO?

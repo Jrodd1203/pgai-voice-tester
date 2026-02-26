@@ -19,8 +19,8 @@ main.py  ──Twilio API──►  dials +1-805-439-8008
     ┌───────────────▼────────────────────┐
     │  VAD detects end of agent's turn   │
     │  Whisper transcribes agent speech  │
-    │  GPT-4o generates patient reply    │
-    │  OpenAI TTS speaks the reply       │
+    │  GPT-4o-mini generates patient reply│
+    │  ElevenLabs TTS speaks the reply   │
     │  Transcript saved to ./transcripts │
     └────────────────────────────────────┘
 ```
@@ -129,7 +129,7 @@ pgai-voice-tester/
 ├── main.py           # CLI: trigger outbound calls
 ├── server.py         # FastAPI: /twiml webhook + /stream WebSocket
 ├── call_handler.py   # Per-call logic: VAD, STT, LLM, TTS pipeline
-├── patient_agent.py  # OpenAI Whisper + GPT-4o + TTS wrappers
+├── patient_agent.py  # OpenAI Whisper + GPT-4o-mini + ElevenLabs TTS wrappers
 ├── audio_utils.py    # Audio format conversion (mu-law ↔ PCM ↔ WAV)
 ├── scenarios.py      # Patient persona + scenario definitions
 ├── transcript.py     # Saves conversation transcripts to disk
@@ -145,8 +145,8 @@ pgai-voice-tester/
 Per call (assuming ~2 minute conversation):
 - Twilio outbound call: ~$0.026
 - OpenAI Whisper (~10 turns × ~5s audio): ~$0.005
-- OpenAI GPT-4o (~10 turns): ~$0.01
-- OpenAI TTS (~10 turns × ~100 chars): ~$0.015
+- OpenAI GPT-4o-mini (~10 turns): ~$0.01
+- ElevenLabs TTS (~10 turns × ~100 chars): ~$0.015
 
 **Estimated per call: ~$0.05–0.10**
 **10 calls total: ~$0.50–1.00** (well under the $20 budget)
@@ -159,5 +159,6 @@ Per call (assuming ~2 minute conversation):
 | `TWILIO_AUTH_TOKEN` | From Twilio Console dashboard |
 | `TWILIO_PHONE_NUMBER` | Your purchased Twilio number (E.164) |
 | `OPENAI_API_KEY` | From platform.openai.com |
+| `ELEVENLABS_API_KEY` | From elevenlabs.io |
 | `NGROK_URL` | Your Ngrok public URL (update each session) |
 | `TARGET_PHONE_NUMBER` | PGAI test number — defaults to +18054398008 |
